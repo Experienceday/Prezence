@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Přihlášky a prezence</title>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f2f4f7; color: #16202e; }
+  main { max-width: 640px; margin: 0 auto; padding: 14px; }
+  h1 { font-size: 19px; margin: 4px 0 12px; }
+  label { display: block; font-size: 14px; color: #4a5768; margin-bottom: 4px; }
+  input, select, button { font: inherit; width: 100%; min-height: 48px; border-radius: 8px; padding: 8px 12px; }
+  input, select { border: 1px solid #9aa7b8; background: #fff; color: #16202e; }
+  button { border: 0; background: #16406e; color: #fff; font-weight: 600; cursor: pointer; }
+  button.vedlejsi { background: #fff; color: #16406e; border: 1px solid #16406e; }
+  button:disabled { opacity: .55; }
+  .blok { margin-bottom: 14px; }
+  .radek { display: flex; gap: 8px; }
+  .radek button { width: auto; flex: none; }
+  .radek input { flex: 1; min-width: 0; }
+  #kamera { border-radius: 8px; overflow: hidden; background: #000; }
+  #vysledek { border-radius: 8px; padding: 16px; min-height: 128px; background: #dfe5ec; }
+  #vysledek b { display: block; font-size: 25px; line-height: 1.2; margin: 2px 0 4px; overflow-wrap: anywhere; }
+  #vysledek.ok { background: #13693b; color: #fff; }
+  #vysledek.pozor { background: #ffcc4d; color: #2c2000; }
+  #vysledek.chyba { background: #ab1f28; color: #fff; }
+  #zrusit { margin-top: 10px; width: auto; min-height: 44px; background: #fff; color: #16202e; }
+  nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 16px; position: sticky; top: 0; background: #f2f4f7; padding: 6px 0; z-index: 5; }
+  nav button { padding: 8px 2px; background: transparent; color: #16406e; font-size: 15px; }
+  nav button[aria-current="true"] { background: #16406e; color: #fff; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #e08a00; outline-offset: 2px; }
+  textarea { font: inherit; width: 100%; min-height: 88px; border: 1px solid #9aa7b8; border-radius: 8px; padding: 8px 12px; color: #16202e; }
+  h2 { font-size: 18px; margin: 0 0 6px; }
+  .panel { background: #fff; border-radius: 8px; padding: 14px; margin-bottom: 14px; }
+  .velke { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .pruh { height: 10px; background: #dfe5ec; border-radius: 5px; overflow: hidden; margin: 8px 0; }
+  .pruh div { height: 100%; background: #16406e; }
+  .jemne { color: #4a5768; font-size: 15px; overflow-wrap: anywhere; }
+  .dvojice { display: flex; gap: 8px; }
+  .dvojice > * { flex: 1; min-width: 0; }
+  .clovek { background: #fff; border-radius: 8px; margin-bottom: 8px; }
+  .clovek summary { padding: 12px 14px; cursor: pointer; display: flex; justify-content: space-between; gap: 10px; list-style: none; }
+  .clovek summary::-webkit-details-marker { display: none; }
+  .clovek summary b { overflow-wrap: anywhere; }
+  .clovek .vnitrek { padding: 0 14px 14px; }
+  .clovek .vnitrek button { margin-top: 8px; }
+  .stav { white-space: nowrap; font-size: 14px; font-weight: 600; color: #4a5768; }
+  .stav.ano { color: #13693b; } .stav.nahr { color: #8a5200; }
+  button.nebezpecne { background: #fff; color: #ab1f28; border: 1px solid #ab1f28; }
+  #hlaska { position: fixed; left: 14px; right: 14px; bottom: 14px; max-width: 612px; margin: 0 auto; background: #16202e; color: #fff; border-radius: 8px; padding: 12px 14px; z-index: 9; }
+  .pocet { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid #d3dae3; }
+  .pocet span:last-child { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+  .osoba { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid #d3dae3; }
+  .osoba small { display: block; color: #4a5768; }
+  .osoba button { width: auto; flex: none; min-height: 44px; }
+</style>
+</head>
+<body>
+<main>
+  <section id="prihlaseni" hidden>
+    <h1>Přihlášky a prezence</h1>
+    <form id="formHeslo">
+      <div id="blokAdresa" hidden>
+        <label for="adresa">Adresa webové aplikace (z Apps Script, končí na /exec)</label>
+        <input id="adresa" class="blok" type="url" autocomplete="off">
+      </div>
+      <label for="heslo">Heslo organizátora, nebo obsluhy (jsou v listu Nastavení)</label>
+      <input id="heslo" class="blok" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <button id="vstoupit">Pokračovat</button>
+      <p id="chybaHesla" role="alert"></p>
+    </form>
+  </section>
+
+  <section id="aplikace" hidden>
+    <h1 id="akce"></h1>
+    <nav id="menu" hidden>
+      <button data-panel="prehled">Přehled</button><button data-panel="skener">Skener</button>
+      <button data-panel="lide">Uchazeči</button><button data-panel="nastaveni">Nastavení</button>
+    </nav>
+    <div id="p-prehled" hidden></div>
+    <div id="p-lide" hidden>
+      <input id="fText" class="blok" type="search" placeholder="Jméno nebo e-mail" aria-label="Hledat podle jména nebo e-mailu">
+      <div class="dvojice blok"><select id="fStav" aria-label="Stav"></select><select id="fObor" aria-label="Obor"></select></div>
+      <p id="lidePocet" class="jemne"></p>
+      <div id="lideSeznam"></div>
+    </div>
+    <form id="p-nastaveni" hidden></form>
+    <div id="p-skener">
+    <div class="blok">
+      <label for="vchod">Kontroluji vstup pro</label>
+      <select id="vchod"></select>
+    </div>
+    <div id="vysledek" class="blok" role="status" aria-live="assertive"></div>
+    <div id="kamera" class="blok" hidden></div>
+    <button id="prepnout" class="blok" hidden>Zapnout kameru</button>
+    <button id="vyfotit" class="blok" hidden>Vyfotit kód</button>
+    <input id="fotka" type="file" accept="image/*" capture="environment" hidden>
+    <div id="foto"></div>
+    <form id="formKod" class="blok">
+      <label for="kod">Čtečka nebo ruční zadání kódu</label>
+      <div class="radek"><input id="kod" autocomplete="off" autocapitalize="characters" spellcheck="false"><button>Ověřit</button></div>
+    </form>
+    <form id="formHledat" class="blok">
+      <label for="hledat">Nemá pozvánku? Najděte ho podle jména</label>
+      <div class="radek"><input id="hledat" autocomplete="off"><button class="vedlejsi">Hledat</button></div>
+      <div id="nalezeni"></div>
+    </form>
+    <div id="pocty"></div>
+    </div>
+    <button id="odhlasit" class="vedlejsi" style="margin-top:20px">Odhlásit</button>
+  </section>
+  <div id="hlaska" role="status" hidden></div>
+</main>
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  var heslo = '', ctecka = null, zpracovava = false, posledniKod = '', posledniCas = 0, zvuk = null;
+
+  // Uvnitř Apps Script se volá server přímo, samostatná stránka ho volá přes adresu /exec.
+  var samostatne = !(window.google && google.script && google.script.run);
+  var adresa = '';
+  function platnaAdresa(a) { return /^https:\/\/script\.google\.com\/[\w\/.\-]+\/exec$/.test(a) ? a : ''; }
+
+  function volej(funkce, argumenty, hotovo, chyba) {
+    if (samostatne) {
+      fetch(adresa, { method: 'POST', body: JSON.stringify({ f: funkce, a: argumenty }) })
+        .then(function (r) { return r.json(); })
+        .then(function (r) { if (r.e) chyba(r.e); else hotovo(r.v); },
+              function () { chyba('Systém neodpovídá. Zkontrolujte internet a adresu aplikace.'); });
+      return;
+    }
+    var r = google.script.run.withSuccessHandler(hotovo).withFailureHandler(function (e) {
+      chyba(e && e.message ? e.message : String(e));
+    });
+    r[funkce].apply(r, argumenty);
+  }
+  function uloz(h) { try { localStorage.setItem('prezence-heslo', h); } catch (e) {} }
+  function nacti() { try { return localStorage.getItem('prezence-heslo') || ''; } catch (e) { return ''; } }
+
+  function pipni(dobre) {
+    try {
+      zvuk = zvuk || new (window.AudioContext || window.webkitAudioContext)();
+      var o = zvuk.createOscillator(), g = zvuk.createGain();
+      o.frequency.value = dobre ? 880 : 220; g.gain.value = 0.15;
+      o.connect(g); g.connect(zvuk.destination);
+      o.start(); o.stop(zvuk.currentTime + (dobre ? 0.12 : 0.4));
+    } catch (e) {}
+    if (navigator.vibrate) navigator.vibrate(dobre ? 80 : [150, 80, 150]);
+  }
+
+  function ukaz(typ, nadpis, jmeno, detail, kodKeZruseni) {
+    var v = $('vysledek');
+    v.className = 'blok ' + typ;
+    v.textContent = '';
+    v.appendChild(document.createTextNode(nadpis));
+    if (jmeno) { var b = document.createElement('b'); b.textContent = jmeno; v.appendChild(b); }
+    if (detail) { var d = document.createElement('div'); d.textContent = detail; v.appendChild(d); }
+    if (kodKeZruseni) {
+      var z = document.createElement('button');
+      z.id = 'zrusit'; z.type = 'button'; z.textContent = 'Vzít příchod zpět';
+      z.onclick = function () {
+        z.disabled = true;
+        volej('zrusPrichod', [heslo, kodKeZruseni], function (r) {
+          ukaz('', 'Příchod zrušen', r.jmeno, ''); ukazPocty(r.pocty);
+        }, function (m) { ukaz('chyba', 'Nepodařilo se zrušit', '', m); });
+      };
+      v.appendChild(z);
+    }
+  }
+
+  function ukazPocty(pocty) {
+    $('pocty').textContent = '';
+    pocty.forEach(function (p) {
+      var r = document.createElement('div'); r.className = 'pocet';
+      var a = document.createElement('span'), b = document.createElement('span');
+      a.textContent = p.obor; b.textContent = p.prislo + ' z ' + p.prihlaseno;
+      r.appendChild(a); r.appendChild(b); $('pocty').appendChild(r);
+    });
+  }
+
+  function over(kod) {
+    if (zpracovava || !kod.trim()) return;
+    zpracovava = true;
+    ukaz('', 'Ověřuji…', '', '');
+    volej('overKod', [heslo, kod, $('vchod').value], function (r) {
+      zpracovava = false; posledniCas = Date.now();
+      ukaz(r.typ, r.nadpis, r.jmeno, r.detail, r.lzeZrusit ? r.kod : '');
+      ukazPocty(r.pocty); pipni(r.typ === 'ok');
+    }, function (m) {
+      zpracovava = false; posledniKod = '';
+      ukaz('chyba', 'Neověřeno, zkuste to znovu', '', m); pipni(false);
+    });
+  }
+
+  function prihlas(h, tise) {
+    $('vstoupit').disabled = true;
+    volej('nactiSkener', [h], function (r) {
+      $('vstoupit').disabled = false;
+      if (!r.ok) {
+        $('prihlaseni').hidden = false;
+        $('chybaHesla').textContent = tise ? '' : 'Heslo nesouhlasí.';
+        return;
+      }
+      heslo = h; uloz(h);
+      if (samostatne) history.replaceState(null, '', '#' + adresa);
+      $('prihlaseni').hidden = true; $('aplikace').hidden = false;
+      $('akce').textContent = r.akce;
+      $('vchod').textContent = '';
+      [''].concat(r.obory).forEach(function (o) {
+        var x = document.createElement('option'); x.value = o; x.textContent = o || 'Všechny obory'; $('vchod').appendChild(x);
+      });
+      ukaz('', 'Připraveno', '', 'Načtěte kód kamerou nebo čtečkou.');
+      ukazPocty(r.pocty);
+      $('menu').hidden = !r.organizator;
+      if (r.organizator) { prepni('prehled'); obnov(); } else $('kod').focus();
+    }, function (m) {
+      $('vstoupit').disabled = false; $('prihlaseni').hidden = false; $('chybaHesla').textContent = m;
+    });
+  }
+
+  $('formHeslo').onsubmit = function (e) { 
+    e.preventDefault();
+    if (samostatne) {
+      adresa = platnaAdresa($('adresa').value.trim());
+      if (!adresa) { $('chybaHesla').textContent = 'Adresa musí začínat https://script.google.com/ a končit /exec.'; return; }
+    }
+    prihlas($('heslo').value.trim(), false);
+  };
+  $('formKod').onsubmit = function (e) {
+    e.preventDefault(); var k = $('kod').value; $('kod').value = ''; over(k); $('kod').focus();
+  };
+  $('formHledat').onsubmit = function (e) {
+    e.preventDefault();
+    $('nalezeni').textContent = 'Hledám…';
+    volej('hledejJmeno', [heslo, $('hledat').value], function (lide) {
+      $('nalezeni').textContent = lide.length ? '' : 'Nikdo takový v seznamu není.';
+      lide.forEach(function (o) {
+        var r = document.createElement('div'); r.className = 'osoba';
+        var t = document.createElement('div'); t.textContent = o.jmeno;
+        var s = document.createElement('small'); s.textContent = o.obor + ', ' + o.email; t.appendChild(s);
+        var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Zapsat';
+        b.onclick = function () { $('nalezeni').textContent = ''; $('hledat').value = ''; over(o.kod); window.scrollTo(0, 0); };
+        r.appendChild(t); r.appendChild(b); $('nalezeni').appendChild(r);
+      });
+    }, function (m) { $('nalezeni').textContent = m; });
+  };
+
+  /* ---- správa ---- */
+  var data = null;
+  function el(znacka, trida, text, rodic) {
+    var e = document.createElement(znacka);
+    if (trida) e.className = trida;
+    if (text !== undefined && text !== null) e.textContent = text;
+    if (rodic) rodic.appendChild(e);
+    return e;
+  }
+  function hlas(text) {
+    $('hlaska').textContent = text; $('hlaska').hidden = false;
+    clearTimeout(hlas.t); hlas.t = setTimeout(function () { $('hlaska').hidden = true; }, 6000);
+  }
+  function prepni(nazev) {
+    ['prehled', 'skener', 'lide', 'nastaveni'].forEach(function (p) { $('p-' + p).hidden = p !== nazev; });
+    document.querySelectorAll('#menu button').forEach(function (b) { b.setAttribute('aria-current', b.dataset.panel === nazev); });
+    if (nazev !== 'skener' && ctecka) $('prepnout').click();
+    if (nazev === 'skener') $('kod').focus({ preventScroll: true });
+  }
+  document.querySelectorAll('#menu button').forEach(function (b) {
+    b.onclick = function () {
+      prepni(b.dataset.panel);
+      // rozepsané nastavení se načtením ze serveru nepřepisuje
+      if (b.dataset.panel === 'prehled' || b.dataset.panel === 'lide') obnov();
+      window.scrollTo(0, 0);
+    };
+  });
+  function obnov() {
+    if (!data) $('p-prehled').textContent = 'Načítám…';
+    volej('nactiPrehled', [heslo], function (d) { prijmi(d, !data); }, function (m) {
+      if (!data) $('p-prehled').textContent = m; else hlas(m);
+    });
+  }
+  function prijmi(d, iNastaveni) { data = d; kresliPrehled(); kresliLidi(); if (iNastaveni) kresliNastaveni(); }
+
+  // odešle změnu, zablokuje tlačítko a překreslí data z odpovědi
+  function akce(tlacitko, funkce, argumenty, potom) {
+    tlacitko.disabled = true;
+    volej(funkce, [heslo].concat(argumenty), function (r) {
+      tlacitko.disabled = false;
+      if (r.prehled) prijmi(r.prehled, funkce === 'ulozNastaveni');
+      potom(r);
+    }, function (m) { tlacitko.disabled = false; hlas(m); });
+  }
+
+  function kresliPrehled() {
+    var p = $('p-prehled'); p.textContent = '';
+    var a = el('div', 'panel', null, p);
+    el('h2', '', data.otevreno ? 'Přihlášky jsou otevřené' : 'Přihlášky jsou uzavřené', a);
+    el('p', 'jemne', data.odkaz, a);
+    var d = el('div', 'dvojice', null, a);
+    var k = el('button', '', 'Kopírovat odkaz', d);
+    k.onclick = function () {
+      var hotovo = function () { hlas('Odkaz na přihlášku je zkopírovaný.'); }, nejde = function () { prompt('Zkopírujte odkaz:', data.odkaz); };
+      try { navigator.clipboard.writeText(data.odkaz).then(hotovo, nejde); } catch (e) { nejde(); }
+    };
+    var o = el('button', 'vedlejsi', data.otevreno ? 'Uzavřít' : 'Otevřít', d);
+    o.onclick = function () {
+      var otevrit = !data.otevreno;
+      if (!otevrit && !confirm('Uzavřít přihlášky? Nikdo další se nepřihlásí, dokud je zase neotevřete.')) return;
+      akce(o, 'prepniPrihlasky', [otevrit], function () { hlas(otevrit ? 'Přihlášky jsou otevřené.' : 'Přihlášky jsou uzavřené.'); });
+    };
+    data.obory.forEach(function (x) {
+      var b = el('div', 'panel', null, p);
+      el('h2', '', x.nazev, b);
+      el('div', 'velke', x.prihlaseno + (x.kapacita === null ? '' : ' z ' + x.kapacita), b);
+      if (x.kapacita) {
+        var pr = el('div', 'pruh', null, b); el('div', '', null, pr).style.width = Math.min(100, 100 * x.prihlaseno / x.kapacita) + '%';
+      }
+      el('div', 'jemne', 'Přišlo ' + x.prislo + ', náhradníků ' + x.nahradniku + ', nezúčastní se ' + x.nepride, b);
+      var volno = x.kapacita === null ? 0 : x.kapacita - x.prihlaseno;
+      if (volno > 0 && x.nahradniku) {
+        var n = el('button', 'vedlejsi', 'Volná místa: ' + volno + '. Zobrazit náhradníky', b); n.style.marginTop = '10px';
+        n.onclick = function () { $('fText').value = ''; $('fStav').value = 'Náhradník'; $('fObor').value = x.nazev; kresliLidi(); prepni('lide'); };
+      }
+    });
+  }
+
+  var STAVY = ['Přihlášen', 'Náhradník', 'Nezúčastní se', 'Zrušeno'];
+  [''].concat(STAVY).forEach(function (s) { el('option', '', s || 'Všechny stavy', $('fStav')).value = s; });
+  function cisty(t) { return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+  ['fText', 'fStav', 'fObor'].forEach(function (i) { $(i).oninput = kresliLidi; });
+
+  function kresliLidi() {
+    if (!data) return;
+    var vyber = $('fObor').value; $('fObor').textContent = '';
+    [''].concat(data.obory.map(function (o) { return o.nazev; })).forEach(function (o) { el('option', '', o || 'Všechny obory', $('fObor')).value = o; });
+    $('fObor').value = vyber;
+    var t = cisty($('fText').value.trim()), stav = $('fStav').value;
+    var lide = data.lide.filter(function (o) {
+      return (!stav || o.stav === stav) && (!vyber || o.obor === vyber) && cisty(o.jmeno + ' ' + o.email).indexOf(t) >= 0;
+    });
+    $('lidePocet').textContent = lide.length > 100 ? 'Nalezeno ' + lide.length + ', zobrazeno prvních 100. Zpřesněte hledání.' : 'Nalezeno ' + lide.length;
+    var s = $('lideSeznam'); s.textContent = '';
+    lide.slice(0, 100).forEach(function (o) {
+      var d = el('details', 'clovek', null, s), h = el('summary', '', null, d);
+      var j = el('div', '', null, h); el('b', '', o.jmeno, j); el('div', 'jemne', o.obor, j);
+      el('span', 'stav' + (o.stav === 'Přihlášen' ? ' ano' : o.stav === 'Náhradník' ? ' nahr' : ''), o.prichod ? 'Přišel ' + o.prichod : o.stav, h);
+      var v = el('div', 'vnitrek', null, d);
+      el('div', 'jemne', o.email, v);
+      el('div', 'jemne', 'Přihláška ' + o.prihlasen + (o.pozvanka ? ', e-mail: ' + o.pozvanka : ''), v);
+      if (o.stav === 'Přihlášen') el('div', 'jemne', 'Kód ' + o.kod, v);
+      var maMisto = o.stav === 'Přihlášen';
+      var p = el('button', 'vedlejsi', maMisto ? 'Poslat pozvánku znovu' : 'Dát místo a poslat pozvánku', v);
+      p.onclick = function () { if (confirm('Poslat pozvánku na ' + o.email + '?')) pozvi(p, o, false); };
+      if (o.stav !== 'Zrušeno') {
+        var z = el('button', 'nebezpecne', 'Zrušit přihlášku', v);
+        z.onclick = function () {
+          if (confirm('Zrušit přihlášku: ' + o.jmeno + '? Kód přestane platit. E-mail o tom neodejde, dejte uchazeči vědět sami.')) {
+            akce(z, 'zrusUchazece', [o.kod], function () { hlas('Přihláška je zrušená.'); });
+          }
+        };
+      }
+    });
+  }
+  function pozvi(tlacitko, o, presKapacitu) {
+    akce(tlacitko, 'pozviUchazece', [o.kod, presKapacitu], function (r) {
+      if (r.plno) {
+        if (confirm('Obor je plný (' + r.obsazeno + ' z ' + r.kapacita + '). Přidat uchazeče i nad kapacitu?')) pozvi(tlacitko, o, true);
+      } else hlas(o.jmeno + ': ' + r.pozvanka);
+    });
+  }
+
+  function kresliNastaveni() {
+    var f = $('p-nastaveni'); f.textContent = '';
+    var a = el('div', 'panel', null, f), pole = {};
+    data.nastaveni.forEach(function (x, i) {
+      var l = el('label', '', x.klic, a); l.htmlFor = 'n' + i;
+      var p = el(x.klic === 'Doplňující text' ? 'textarea' : 'input', 'blok', null, a); p.id = 'n' + i; p.value = x.hodnota; pole[x.klic] = p;
+    });
+    var obory = data.obory.map(function (o, i) {
+      var b = el('div', 'panel', null, f); el('h2', '', o.nazev, b);
+      var l = el('label', '', 'Kapacita (prázdné = bez omezení)', b); l.htmlFor = 'k' + i;
+      var k = el('input', 'blok', null, b); k.id = 'k' + i; k.inputMode = 'numeric'; k.value = o.kapacita === null ? '' : o.kapacita;
+      l = el('label', '', 'Místnost nebo čas příchodu', b); l.htmlFor = 'm' + i;
+      var m = el('input', '', null, b); m.id = 'm' + i; m.value = o.misto;
+      return { nazev: o.nazev, k: k, m: m };
+    });
+    var u = el('button', '', 'Uložit nastavení', f);
+    f.onsubmit = function (e) {
+      e.preventDefault();
+      var h = {}; Object.keys(pole).forEach(function (k) { h[k] = pole[k].value; });
+      akce(u, 'ulozNastaveni', [h, obory.map(function (o) { return { nazev: o.nazev, kapacita: o.k.value, misto: o.m.value }; })], function () {
+        $('akce').textContent = h['Název akce'] || 'Přihlášky a prezence'; hlas('Nastavení je uložené. Už odeslané pozvánky se nemění.');
+      });
+    };
+  }
+
+  $('prepnout').onclick = function () {
+    var t = $('prepnout');
+    t.disabled = true;
+    if (ctecka) {
+      ctecka.stop().catch(function () {}).then(function () {
+        ctecka = null; $('kamera').hidden = true; $('kamera').textContent = '';
+        t.textContent = 'Zapnout kameru'; t.disabled = false;
+      });
+      return;
+    }
+    $('kamera').hidden = false;
+    var nova;
+    try {
+      nova = new Html5Qrcode('kamera', { formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE, Html5QrcodeSupportedFormats.CODE_128], verbose: false });
+    } catch (e) {
+      $('kamera').hidden = true; t.disabled = false;
+      ukaz('chyba', 'Skener se nenačetl', '', 'Zkontrolujte internet a obnovte stránku.'); return;
+    }
+    nova.start({ facingMode: 'environment' }, {
+      fps: 10,
+      qrbox: function (w, h) { return { width: Math.floor(w * 0.85), height: Math.floor(Math.min(h, w) * 0.7) }; }
+    }, function (text) {
+      // stejný kód před kamerou se znovu neposílá, dokud neuplyne pár vteřin
+      if (zpracovava || (text === posledniKod && Date.now() - posledniCas < 6000)) {
+        if (text === posledniKod && !zpracovava) posledniCas = Date.now();
+        return;
+      }
+      posledniKod = text; over(text);
+    }, function () {}).then(function () {
+      ctecka = nova; t.textContent = 'Vypnout kameru'; t.disabled = false;
+    }).catch(function () {
+      $('kamera').hidden = true; t.disabled = false;
+      ukaz('chyba', 'Kamera nejde zapnout', '', 'Povolte kameru v prohlížeči, nebo zadejte kód ručně.');
+    });
+  };
+
+  $('odhlasit').onclick = function () { 
+    if (ctecka) $('prepnout').click();
+    uloz(''); heslo = ''; data = null;
+    ['p-prehled', 'lideSeznam', 'p-nastaveni', 'nalezeni'].forEach(function (i) { $(i).textContent = ''; });
+    prepni('skener');
+    $('aplikace').hidden = true; $('heslo').value = ''; $('chybaHesla').textContent = ''; $('prihlaseni').hidden = false;
+  };
+  $('vyfotit').onclick = function () { $('fotka').click(); };
+  $('fotka').onchange = function () {
+    var soubor = $('fotka').files[0];
+    $('fotka').value = '';
+    if (!soubor) return;
+    ukaz('', 'Čtu fotku…', '', '');
+    var url = URL.createObjectURL(soubor), obr = new Image();
+    var nejde = function () { ukaz('chyba', 'Kód na fotce není čitelný', '', 'Vyfoťte ho zblízka a rovně.'); pipni(false); };
+    obr.onerror = nejde;
+    obr.onload = function () {
+      var m = Math.min(1, 1400 / Math.max(obr.width, obr.height)), c = document.createElement('canvas');
+      c.width = Math.round(obr.width * m); c.height = Math.round(obr.height * m);
+      c.getContext('2d').drawImage(obr, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob(function (b) {
+        new Html5Qrcode('foto').scanFile(new File([b], 'kod.png', { type: 'image/png' }), false).then(over, nejde);
+      });
+    };
+    obr.src = url;
+  };
+
+  $('prepnout').hidden = !samostatne; $('vyfotit').hidden = samostatne; $('blokAdresa').hidden = !samostatne;
+  if (samostatne) { adresa = platnaAdresa(location.hash.slice(1)); $('adresa').value = adresa; }
+
+  var ulozene = nacti();
+  if (ulozene && (!samostatne || adresa)) prihlas(ulozene, true); else $('prihlaseni').hidden = false;
+</script>
+</body>
+</html>
